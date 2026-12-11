@@ -1,0 +1,95 @@
+name: Publish to MCP registry
+
+# Publishes server.json, as it stands at a release tag, to the official MCP
+# registry (registry.modelcontextprotocol.io) as
+# io.github.JoyTruepath/truepath-pdf-mcp.
+#
+# Run it by hand (Actions > "Publish to MCP registry" > Run workflow, tag
+# vX.Y.Z) AFTER `npm publish` of the same version: the registry refuses a
+# version whose npm package does not exist yet, or whose package.json lacks the
+# matching `mcpName`. That is why it does not run on the tag push, which comes
+# before the npm publish.
+#
+# It authenticates with GitHub Actions OIDC, which proves the repository belongs
+# to the JoyTruepath organization. The interactive `mcp-publisher login github`
+# cannot read organization roles, so the registry refuses it (403) for the
+# io.github.JoyTruepath/* namespace.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v0.3.3"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: mcp-registry-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # OIDC token for `mcp-publisher login github-oidc`
+    env:
+      TAG: ${{ inputs.tag }}
+      # Pinned and checksum-verified. To move it, take the
+      # mcp-publisher_linux_amd64.tar.gz digest from the release page of
+      # github.com/modelcontextprotocol/registry.
+      MCP_PUBLISHER_VERSION: v1.8.24
+      MCP_PUBLISHER_SHA256: 6755b59d59dd0504b130b5d77bbbd7f21ba00f403d6cad035d478b64548a5bad
+    steps:
+      - name: Check the tag name
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag must look like vX.Y.Z, got '$TAG'"
+            exit 1
+          fi
+
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Check server.json, package.json and npm agree on the version
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          package="$(jq -r '.packages[0].identifier' server.json)"
+          for field in '.version' '.packages[0].version'; do
+            got="$(jq -r "$field" server.json)"
+            [ "$got" = "$version" ] || { echo "::error::server.json $field is $got, tag is $TAG"; exit 1; }
+          done
+          got="$(jq -r '.version' package.json)"
+          [ "$got" = "$version" ] || { echo "::error::package.json version is $got, tag is $TAG"; exit 1; }
+          name="$(jq -r '.name' server.json)"
+          got="$(npm view "$package@$version" mcpName)"
+          [ "$got" = "$name" ] || { echo "::error::npm $package@$version has mcpName '$got', expected $name (published yet?)"; exit 1; }
+          echo "Publishing $name $version (npm $package@$version)"
+
+      - name: Download mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/$archive"
+          echo "${MCP_PUBLISHER_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Log in to the MCP registry (GitHub OIDC)
+        run: mcp-publisher login github-oidc
+
+      - name: Publish
+        run: mcp-publisher publish
+
+      - name: Log out
+        if: always()
+        run: mcp-publisher logout || true
