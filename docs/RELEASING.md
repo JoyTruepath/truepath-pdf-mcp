@@ -83,14 +83,25 @@ the repo is established.
   developer section if anything changed in the tool list, the install snippet,
   or the prerequisites.
 - Create a GitHub release on the tag with the CHANGELOG entry as the body.
+- Update the official MCP registry entry: bump `version` and
+  `packages[0].version` in `server.json` together with `package.json` (step 1
+  above), then, once `npm view` shows the new version, run **Actions >
+  Publish to MCP registry > Run workflow** with the tag (`vX.Y.Z`). See below.
 
 ## Submitting to MCP registries
 
 After the first public npm release:
 
-- **Anthropic registry** (mcp-servers-list / official directory): submit a PR
-  to the appropriate registry repo with the package name, description, and
-  install command.
+- **Official MCP registry** (`registry.modelcontextprotocol.io`), entry
+  `io.github.JoyTruepath/truepath-pdf-mcp`, read from `server.json`. Publish
+  each version with the `publish-mcp-registry.yml` workflow (manual run, input
+  = the release tag). It authenticates with GitHub Actions OIDC, which proves
+  the repo belongs to the JoyTruepath org. Do not use
+  `mcp-publisher login github` from a laptop: that browser flow cannot read
+  organization roles, so the registry answers 403 for an org namespace even
+  for an org owner. The registry also refuses a version whose npm package is
+  not published yet, so run the workflow after `npm publish`, never on the tag
+  push. Check: `curl -s 'https://registry.modelcontextprotocol.io/v0/servers?search=io.github.JoyTruepath/truepath-pdf-mcp&version=latest'`.
 - **Smithery** (`smithery.ai`): sign in, point at the GitHub repo, fill out
   the install command + tool list.
 - **awesome-mcp-servers** (community list): open a PR adding an entry.
