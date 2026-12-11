@@ -18,7 +18,6 @@ type Args = { paths: string[]; outputPath: string };
 
 export async function handleMerge({ paths, outputPath }: Args) {
   const outPath = resolve(outputPath);
-  await mkdir(dirname(outPath), { recursive: true });
 
   const out = await PDFDocument.create();
   const stats: { path: string; pageCount: number }[] = [];
@@ -33,7 +32,10 @@ export async function handleMerge({ paths, outputPath }: Args) {
     stats.push({ path: absolute, pageCount: indices.length });
   }
 
+  // Every source has been read and merged; only now create the parent directory,
+  // so a call that fails on an input creates nothing.
   const bytes = await out.save();
+  await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, bytes);
 
   return {
