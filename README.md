@@ -18,6 +18,7 @@ Built and maintained by [Joy Truepath Pte. Ltd.](https://joytruepath.com/?utm_so
 - No telemetry, no analytics, no phone-home.
 - Free tools work fully offline, forever, with no key.
 - Pro tools (coming soon) are gated by an offline Ed25519 license check — still no network call at use time.
+- Runs as a local stdio process for your own MCP client, acting with your file permissions. Don't expose it over a network: see [SECURITY.md](SECURITY.md), which also says how to report a vulnerability.
 
 ## Install
 
@@ -144,4 +145,5 @@ Pro tier will additionally bundle a prebuilt [PDFium](https://pdfium.googlesourc
 
 - Issues: <https://github.com/JoyTruepath/truepath-pdf-mcp/issues>
 - Mail: support@joytruepath.com
+- Security reports: see [SECURITY.md](SECURITY.md) (please don't open a public issue)
 - Joy Truepath Pte. Ltd., Singapore (UEN 202205336E)

@@ -47,7 +47,6 @@ function parsePageList(spec: string, max: number): Set<number> {
 export async function handlePages({ path, outputPath, delete: deleteSpec, rotate, reorder }: Args) {
   const srcPath = resolve(path);
   const outPath = resolve(outputPath);
-  await mkdir(dirname(outPath), { recursive: true });
 
   const buf = await readFile(srcPath);
   const src = await PDFDocument.load(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
@@ -75,6 +74,7 @@ export async function handlePages({ path, outputPath, delete: deleteSpec, rotate
   });
 
   // 3. reorder (validate permutation)
+  let bytes: Uint8Array;
   if (reorder) {
     const n = out.getPageCount();
     if (reorder.length !== n) {
@@ -91,12 +91,14 @@ export async function handlePages({ path, outputPath, delete: deleteSpec, rotate
     const reordered = await PDFDocument.create();
     const copy2 = await reordered.copyPages(out, reorder.map(p => p - 1));
     for (const p of copy2) reordered.addPage(p);
-    const bytes = await reordered.save();
-    await writeFile(outPath, bytes);
+    bytes = await reordered.save();
   } else {
-    const bytes = await out.save();
-    await writeFile(outPath, bytes);
+    bytes = await out.save();
   }
+  // Every argument has been validated and the result built; only now create the
+  // parent directory, so a call that fails on its input creates nothing.
+  await mkdir(dirname(outPath), { recursive: true });
+  await writeFile(outPath, bytes);
 
   return {
     content: [{

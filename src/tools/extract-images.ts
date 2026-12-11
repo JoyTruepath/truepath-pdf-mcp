@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { writeFile, mkdir } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, resolve } from "node:path";
 import { createCanvas, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { loadPdf } from "../lib/pdf.js";
+import { checkStem, outputFile } from "../lib/output.js";
 
 export const extractImagesInput = {
   path: z.string().describe("Absolute path to the source PDF."),
@@ -90,11 +91,13 @@ async function writeImage(
 export async function handleExtractImages({ path, outputDir, pages, basename: stem }: Args) {
   const srcPath = resolve(path);
   const outDir = resolve(outputDir);
-  await mkdir(outDir, { recursive: true });
+  const stemValue = stem === undefined ? basename(srcPath, extname(srcPath)) : checkStem(stem);
 
+  // Read and validate the source before touching the output directory, so a
+  // call that fails on its input creates nothing.
   const pdf = await loadPdf(srcPath);
   const target = parsePageRange(pages, pdf.numPages);
-  const stemValue = stem ?? basename(srcPath, extname(srcPath));
+  await mkdir(outDir, { recursive: true });
 
   const outputs: ExtractedImage[] = [];
   const skipped: { page: number; name: string; reason: string }[] = [];
@@ -126,7 +129,7 @@ export async function handleExtractImages({ path, outputDir, pages, basename: st
       if (!img) { skipped.push({ page: pageNum, name, reason: "null object" }); continue; }
       idxOnPage++;
       const padded = `p${String(pageNum).padStart(3, "0")}-img${String(idxOnPage).padStart(2, "0")}`;
-      const outPath = join(outDir, `${stemValue}-${padded}.png`);
+      const outPath = outputFile(outDir, `${stemValue}-${padded}.png`);
       const wrote = await writeImage(img, outPath);
       if (!wrote) {
         skipped.push({ page: pageNum, name, reason: "unsupported pixel layout" });

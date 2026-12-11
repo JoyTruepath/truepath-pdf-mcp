@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { writeFile, mkdir } from "node:fs/promises";
-import { basename, extname, join, resolve, dirname } from "node:path";
+import { basename, extname, resolve } from "node:path";
 import { createCanvas } from "@napi-rs/canvas";
 import { loadPdf } from "../lib/pdf.js";
+import { checkStem, outputFile } from "../lib/output.js";
 
 export const toImagesInput = {
   path: z.string().describe("Absolute path to the source PDF."),
@@ -53,12 +54,14 @@ export async function handleToImages({
 }: Args) {
   const srcPath = resolve(path);
   const outDir = resolve(outputDir);
-  await mkdir(outDir, { recursive: true });
+  const stemValue = stem === undefined ? basename(srcPath, extname(srcPath)) : checkStem(stem);
 
+  // Read and validate the source before touching the output directory, so a
+  // call that fails on its input creates nothing.
   const pdf = await loadPdf(srcPath);
   const target = parsePageRange(pages, pdf.numPages);
+  await mkdir(outDir, { recursive: true });
   const scale = dpi / 72; // PDF native = 72 DPI
-  const stemValue = stem ?? basename(srcPath, extname(srcPath));
   const ext = format === "jpg" ? "jpg" : "png";
 
   const outputs: { page: number; outputPath: string; width: number; height: number; bytes: number }[] = [];
@@ -83,7 +86,7 @@ export async function handleToImages({
       : await canvas.encode("png");
 
     const padded = String(pageNum).padStart(3, "0");
-    const outPath = join(outDir, `${stemValue}-${padded}.${ext}`);
+    const outPath = outputFile(outDir, `${stemValue}-${padded}.${ext}`);
     await writeFile(outPath, buf);
     outputs.push({ page: pageNum, outputPath: outPath, width, height, bytes: buf.byteLength });
   }

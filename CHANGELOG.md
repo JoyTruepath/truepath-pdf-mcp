@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.3 — 2026-12-11
+
+**Hardening of the tools that write files.** Upgrade recommended. No change to tool names, arguments or results on success.
+
+- **A failing call leaves nothing behind.** `to_images`, `extract_images`, `merge` and `pages` created their output directory before reading the source PDF, so a call on a missing or invalid PDF (or, for `pages`, an invalid `reorder`) still created the directory. `split` wrote the files for the ranges before a bad one and then failed. Every writing tool now reads and validates its sources and arguments first, and creates the directory only when it is about to write.
+- **`basename` names a file, not a path.** In `split`, `to_images` and `extract_images`, a `basename` such as `../x` put the generated files outside `outputDir`. A `/` or `\` in `basename` is now refused, and every generated path is checked to sit directly inside the output directory.
+- **New [SECURITY.md](SECURITY.md):** how to report a vulnerability privately, and what the server is trusted to do. In short: it is a local stdio server that reads and writes as you, for your own MCP client, so it must not be exposed over a network. Within that setup neither issue above let a caller do anything it couldn't already do, since an absolute `outputDir` anywhere you can write is the intended use; they are fixed because the tools should do what their arguments say and nothing else.
+- New `npm test` (`test/output-paths.test.mjs`, 25 cases). Run against 0.3.2, 21 of them fail.
+
+Thanks to Tongzhao Liu for reporting the `to_images` case.
+
 ## 0.3.2 — 2026-09-27
 
 **Security update — upgrade recommended.** No tool changes.

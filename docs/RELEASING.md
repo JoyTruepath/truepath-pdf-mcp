@@ -23,12 +23,13 @@ Run from the repo root:
 rm -rf dist node_modules
 npm install
 
-# 2. build + smoke (asserts all 9 tools work end-to-end)
+# 2. build + tests + smoke (smoke asserts all 9 tools work end-to-end)
 #    Step 9 really opens TruePath PDF with the sample PDF, so this needs the
 #    app installed (v1.0.1+, which registers truepath://). SMOKE_REQUIRE_OPEN=1
 #    makes a skipped step 9 a FAIL, so the release check can't pass on 8 of 9.
 #    (For a quick run that doesn't open the app: SMOKE_SKIP_OPEN=1 → "8 of 9".)
 npm run build
+npm test                                      # output-path rules, 25 cases
 SMOKE_REQUIRE_OPEN=1 node scripts/smoke.mjs   # "PASS — all 9" required
 
 # 3. dry-run the tarball — verify exactly what ships
@@ -37,7 +38,7 @@ npm pack --dry-run
 
 The dry-run output must look like this (sizes/shas drift; structure should not):
 
-- `LICENSE`, `README.md`, `CHANGELOG.md`, `package.json` (root metadata)
+- `LICENSE`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `package.json` (root metadata)
 - `dist/index.{js,d.ts,js.map}` (server entry, with shebang `#!/usr/bin/env node`)
 - `dist/lib/pdf.{js,d.ts,js.map}` (pdfjs loader)
 - `dist/tools/*.{js,d.ts,js.map}` (one set per tool)
