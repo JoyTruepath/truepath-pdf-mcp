@@ -102,6 +102,10 @@ After the first public npm release:
   for an org owner. The registry also refuses a version whose npm package is
   not published yet, so run the workflow after `npm publish`, never on the tag
   push. Check: `curl -s 'https://registry.modelcontextprotocol.io/v0/servers?search=io.github.JoyTruepath/truepath-pdf-mcp&version=latest'`.
+  To deprecate, hide (`deleted`) or restore (`active`) a version of any
+  `io.github.JoyTruepath/*` entry, run **Actions > MCP registry status**.
+  The registry has no hard delete: `deleted` hides a version from listings and
+  can be undone.
 - **Smithery** (`smithery.ai`): sign in, point at the GitHub repo, fill out
   the install command + tool list.
 - **awesome-mcp-servers** (community list): open a PR adding an entry.
