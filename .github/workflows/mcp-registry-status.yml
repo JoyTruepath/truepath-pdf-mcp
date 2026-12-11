@@ -1,0 +1,115 @@
+name: MCP registry status
+
+# Changes the lifecycle status of a version in the official MCP registry
+# (registry.modelcontextprotocol.io), for any io.github.JoyTruepath/* server.
+#
+# - deprecated: still listed, marked as deprecated.
+# - deleted:    hidden from the registry's listings. Not a hard delete: running
+#               this again with "active" restores it.
+# - active:     the normal state.
+#
+# It lives here because GitHub Actions OIDC from ANY repository in the
+# JoyTruepath organization grants the whole io.github.JoyTruepath/* namespace,
+# and this repository is public, so it runs on a GitHub-hosted runner. The
+# interactive `mcp-publisher login github` gets 403 for an org namespace (see
+# publish-mcp-registry.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "Server name, e.g. io.github.JoyTruepath/truepath-office-mcp"
+        required: true
+        type: string
+      version:
+        description: "Version, e.g. 0.1.0, or 'all' for every version"
+        required: true
+        type: string
+      status:
+        description: "New status"
+        required: true
+        type: choice
+        options:
+          - deprecated
+          - deleted
+          - active
+      message:
+        description: "Optional public message shown with the status"
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: mcp-registry-publish
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # OIDC token for `mcp-publisher login github-oidc`
+    env:
+      SERVER: ${{ inputs.server }}
+      VERSION: ${{ inputs.version }}
+      STATUS: ${{ inputs.status }}
+      MESSAGE: ${{ inputs.message }}
+      REGISTRY: https://registry.modelcontextprotocol.io
+      # Same pin as publish-mcp-registry.yml; move both together.
+      MCP_PUBLISHER_VERSION: v1.8.24
+      MCP_PUBLISHER_SHA256: 6755b59d59dd0504b130b5d77bbbd7f21ba00f403d6cad035d478b64548a5bad
+    steps:
+      - name: Check the inputs and show the current state
+        run: |
+          set -euo pipefail
+          if ! [[ "$SERVER" =~ ^io\.github\.JoyTruepath/[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::server must be io.github.JoyTruepath/<name>, got '$SERVER'"
+            exit 1
+          fi
+          if ! [[ "$VERSION" == "all" || "$VERSION" =~ ^[0-9A-Za-z.+-]+$ ]]; then
+            echo "::error::version must be a version string or 'all', got '$VERSION'"
+            exit 1
+          fi
+          encoded="${SERVER/\//%2F}"
+          echo "Before:"
+          curl --fail --silent --show-error "$REGISTRY/v0/servers/$encoded/versions" |
+            jq -r '.servers[] | "  \(.server.version)  \(._meta["io.modelcontextprotocol.registry/official"].status)"'
+
+      - name: Download mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/$archive"
+          echo "${MCP_PUBLISHER_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Log in to the MCP registry (GitHub OIDC)
+        run: mcp-publisher login github-oidc
+
+      - name: Change the status
+        run: |
+          set -euo pipefail
+          args=(--status "$STATUS")
+          if [ -n "$MESSAGE" ]; then args+=(--message "$MESSAGE"); fi
+          if [ "$VERSION" = "all" ]; then
+            args+=(--all-versions --yes "$SERVER")
+          else
+            args+=("$SERVER" "$VERSION")
+          fi
+          mcp-publisher status "${args[@]}"
+
+      - name: Log out
+        if: always()
+        run: mcp-publisher logout || true
+
+      - name: Show the new state
+        run: |
+          set -euo pipefail
+          encoded="${SERVER/\//%2F}"
+          echo "After:"
+          curl --fail --silent --show-error "$REGISTRY/v0/servers/$encoded/versions?include_deleted=true" |
+            jq -r '.servers[] | "  \(.server.version)  \(._meta["io.modelcontextprotocol.registry/official"].status)"' ||
+            echo "  (the versions listing no longer returns this server)"
